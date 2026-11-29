@@ -19,8 +19,12 @@ Turn a photo into a repeating hexagonal kaleidoscope pattern. It runs in the bro
 
 - **Photo**: pick an image.
 - **Source sub-tile**: drag, pinch or twist the triangle to choose which part of the photo is mirrored. On a Mac, drag it with the mouse and scroll to resize it.
-- **Sliders**: sub-tile size, position, angle and pattern scale.
+- **Sliders**: sub-tile size, position, angle and pattern scale. For fine tuning, tap **−** / **+** for one small step
+  (hold to repeat, faster after a moment), or tap the number and type an exact value.
 - **Mirrors**: classic 3-mirror or 6-fold.
+- **Shape**: Square, Phone (wallpaper), Photo (matches your photo) or Custom.
+- **Final photo size**: choose the long side (1080, 2048, 2796 or 4096 px), or type a width and height with Custom.
+  Sizes larger than the device can handle are reduced automatically (Safari's limit is about 16.7 megapixels).
 - **Save**: on iPhone this opens the share sheet (choose **Save Image**). On a computer, it shows a **Download** button.
 
 Photos never leave your device. All processing happens in your browser.

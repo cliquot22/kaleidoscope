@@ -73,6 +73,18 @@
   .install p{margin:0;flex:1}
   .install button{appearance:none;border:none;background:transparent;color:var(--muted);font-size:20px;line-height:1;padding:4px 6px;cursor:pointer}
   .overlay .row-btns{display:flex;gap:10px}
+  .row-head{align-items:center}
+  .row-head .val{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13.5px}
+  .slide{display:flex;align-items:center;gap:8px}
+  .nudge{appearance:none;flex:none;width:38px;height:38px;border-radius:10px;border:1px solid var(--line);
+    background:#26262d;color:var(--text);font:600 20px/1 system-ui,sans-serif;cursor:pointer;
+    touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  .nudge:active{background:#3a3a45}
+  .num{width:78px;text-align:right;background:#111115;border:1px solid var(--line);border-radius:8px;color:var(--text);
+    font-family:inherit;font-size:16px;padding:4px 8px;font-variant-numeric:tabular-nums}
+  .custom-wh{display:none;align-items:center;gap:8px;margin-top:8px;color:var(--muted)}
+  .custom-wh.show{display:flex}
+  .note{color:var(--muted);font-size:12.5px;margin-top:6px;min-height:1em}
 </style>
 </head>
 <body>
@@ -103,32 +115,34 @@
         <button data-v="1">6-fold</button>
       </div>
     </div>
+    <div id="sliderRows"></div>
+  </div>
+
+  <div class="panel">
     <div class="row">
-      <div class="row-head"><label for="size">Sub-tile size</label><output id="sizeV"></output></div>
-      <input type="range" id="size" min="0.04" max="1.2" step="0.005">
-    </div>
-    <div class="row">
-      <div class="row-head"><label for="cx">Position X</label><output id="cxV"></output></div>
-      <input type="range" id="cx" min="0" max="1" step="0.001">
-    </div>
-    <div class="row">
-      <div class="row-head"><label for="cy">Position Y</label><output id="cyV"></output></div>
-      <input type="range" id="cy" min="0" max="1" step="0.001">
-    </div>
-    <div class="row">
-      <div class="row-head"><label for="angle">Angle</label><output id="angleV"></output></div>
-      <input type="range" id="angle" min="-180" max="180" step="0.5">
-    </div>
-    <div class="row">
-      <div class="row-head"><label for="tile">Pattern scale</label><output id="tileV"></output></div>
-      <input type="range" id="tile" min="0.04" max="0.7" step="0.002">
-    </div>
-    <div class="row">
-      <div class="row-head"><span>Shape</span><output id="shapeV"></output></div>
+      <div class="row-head"><span>Shape</span></div>
       <div class="seg" id="shapeSeg">
         <button data-v="square">Square</button>
-        <button data-v="phone">Phone wallpaper</button>
+        <button data-v="phone">Phone</button>
+        <button data-v="photo">Photo</button>
+        <button data-v="custom">Custom</button>
       </div>
+    </div>
+    <div class="row">
+      <div class="row-head"><span>Final photo size</span><output id="pxOut"></output></div>
+      <div class="seg" id="resSeg">
+        <button data-v="1080">1080</button>
+        <button data-v="2048">2048</button>
+        <button data-v="2796">2796</button>
+        <button data-v="4096">4096</button>
+      </div>
+      <div class="custom-wh" id="customWH">
+        <label>W <input class="num" id="cw" type="text" inputmode="numeric" aria-label="Width in pixels"></label>
+        <span>×</span>
+        <label>H <input class="num" id="ch" type="text" inputmode="numeric" aria-label="Height in pixels"></label>
+        <span>px</span>
+      </div>
+      <div class="note" id="sizeNote"></div>
     </div>
   </div>
 
@@ -152,14 +166,19 @@
 <script>
 (() => {
   const S3 = Math.sqrt(3);
-  const SHAPES = { square: [2400, 2400], phone: [1290, 2796] };
-  const DEFAULTS = { cx: 0.5, cy: 0.5, size: 0.45, angle: 0, tile: 0.22, mode: 0, shape: 'square' };
+  const ASPECTS = { square: 1, phone: 1290 / 2796 };   // width / height; 'photo' uses the photo's own
+  const SHAPE_NAMES = ['square', 'phone', 'photo', 'custom'];
+  const RES = [1080, 2048, 2796, 4096];                  // long-side presets, px
+  const MAX_PIX = 16777216;                              // Safari's canvas area limit (4096 x 4096)
+  const DEFAULTS = { cx: 0.5, cy: 0.5, size: 0.45, angle: 0, tile: 0.22, mode: 0,
+                     shape: 'square', res: 2796, cw: 2400, ch: 2400 };
   const KEY = 'kaleido-settings-v1';
 
-  let pending = false;
+  let pending = false, ready = false;
   let st = Object.assign({}, DEFAULTS);
   try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) Object.assign(st, s); } catch (e) {}
-  if (!SHAPES[st.shape]) st.shape = 'square';
+  if (!SHAPE_NAMES.includes(st.shape)) st.shape = 'square';
+  if (!RES.includes(st.res)) st.res = DEFAULTS.res;
 
   const $ = id => document.getElementById(id);
   const outCanvas = $('out'), srcCanvas = $('src');
@@ -281,6 +300,7 @@
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imgCanvas);
     texParams();
+    if (ready) { layoutResult(); syncUI(); }
     requestDraw();
   }
 
@@ -334,11 +354,10 @@
   }
 
   function layoutResult() {
-    const [w, h] = SHAPES[st.shape];
+    const { w, h } = outputSize();
     const wrap = $('resultWrap');
-    const aspect = w / h;
     wrap.style.aspectRatio = `${w} / ${h}`;
-    wrap.style.width = `min(100%, calc(58vh * ${aspect}))`;
+    wrap.style.width = `min(100%, calc(58vh * ${w / h}))`;
   }
 
   function fitCanvas(c) {
@@ -406,18 +425,70 @@
   }
 
   // ---------- Controls ----------
-  const sliders = {
-    size: v => `${Math.round(v * 100)}%`,
-    cx: v => `${Math.round(v * 100)}%`,
-    cy: v => `${Math.round(v * 100)}%`,
-    angle: v => `${Math.round(v)}°`,
-    tile: v => `${(1 / v).toFixed(1)} tiles across`,
-  };
+  // Each slider shows a typed value box and −/+ buttons (tap = one fine step, hold = repeat).
+  const pct = { to: v => v * 100, from: v => v / 100 };
+  const SPEC = [
+    { k: 'size',  label: 'Sub-tile size', unit: '%',      min: 4,    max: 120, step: 0.1,  fine: 0.1,  dec: 1, ...pct },
+    { k: 'cx',    label: 'Position X',    unit: '%',      min: 0,    max: 100, step: 0.05, fine: 0.1,  dec: 1, ...pct },
+    { k: 'cy',    label: 'Position Y',    unit: '%',      min: 0,    max: 100, step: 0.05, fine: 0.1,  dec: 1, ...pct },
+    { k: 'angle', label: 'Angle',         unit: '°',      min: -180, max: 180, step: 0.1,  fine: 0.1,  dec: 1, to: v => v, from: v => v, wrap: true },
+    { k: 'tile',  label: 'Pattern scale', unit: 'across', min: 1.5,  max: 25,  step: 0.01, fine: 0.05, dec: 2, to: v => 1 / v, from: v => 1 / v },
+  ];
+
+  function holdRepeat(btn, fn) {
+    let t1, t2, n = 0;
+    const stop = () => { clearTimeout(t1); clearInterval(t2); };
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault(); stop(); n = 0; fn(1);
+      t1 = setTimeout(() => { t2 = setInterval(() => { n++; fn(n > 25 ? 10 : 1); }, 60); }, 400);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+    btn.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(1); } });
+  }
+
+  SPEC.forEach(s => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML =
+      `<div class="row-head"><label for="r_${s.k}">${s.label}</label>` +
+      `<span class="val"><input class="num" id="n_${s.k}" type="text" inputmode="decimal" aria-label="${s.label} value"><span>${s.unit}</span></span></div>` +
+      `<div class="slide"><button class="nudge" data-d="-1" aria-label="Decrease ${s.label}">−</button>` +
+      `<input type="range" id="r_${s.k}" min="${s.min}" max="${s.max}" step="${s.step}">` +
+      `<button class="nudge" data-d="1" aria-label="Increase ${s.label}">+</button></div>`;
+    $('sliderRows').appendChild(row);
+    const range = row.querySelector('input[type=range]'), num = row.querySelector('.num');
+    const setUI = v => {
+      if (!s.wrap) v = Math.min(s.max, Math.max(s.min, v));
+      st[s.k] = s.from(Math.round(v * 1e4) / 1e4);
+      changed();
+    };
+    range.addEventListener('input', () => setUI(parseFloat(range.value)));
+    num.addEventListener('change', () => { const v = parseFloat(num.value); if (isFinite(v)) setUI(v); else syncUI(); });
+    num.addEventListener('keydown', e => { if (e.key === 'Enter') num.blur(); });
+    num.addEventListener('blur', syncUI);
+    row.querySelectorAll('.nudge').forEach(b => holdRepeat(b, mult => setUI(s.to(st[s.k]) + (+b.dataset.d) * s.fine * mult)));
+  });
+
   function syncUI() {
-    for (const k in sliders) { $(k).value = st[k]; $(k + 'V').textContent = sliders[k](st[k]); }
+    SPEC.forEach(s => {
+      const v = s.to(st[s.k]);
+      $('r_' + s.k).value = v;
+      const n = $('n_' + s.k);
+      if (document.activeElement !== n) n.value = v.toFixed(s.dec);
+    });
     document.querySelectorAll('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === st.mode)));
     document.querySelectorAll('#shapeSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === st.shape)));
-    const [w, h] = SHAPES[st.shape]; $('shapeV').textContent = `${w}×${h}`;
+    document.querySelectorAll('#resSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === st.res)));
+    const custom = st.shape === 'custom';
+    $('resSeg').style.display = custom ? 'none' : '';
+    $('customWH').classList.toggle('show', custom);
+    if (document.activeElement !== $('cw')) $('cw').value = st.cw;
+    if (document.activeElement !== $('ch')) $('ch').value = st.ch;
+    const o = outputSize();
+    $('pxOut').textContent = `${o.w} × ${o.h} px`;
+    $('sizeNote').textContent = o.capped ? "Reduced to the largest size this device can save."
+      : custom ? 'Type any width and height.' : 'Buttons set the long side, in pixels.';
   }
   let saveTimer;
   function persist() {
@@ -428,13 +499,22 @@
   function clampState() {
     const cl = (v, a, b) => Math.min(b, Math.max(a, v));
     st.size = cl(st.size, 0.04, 1.2); st.cx = cl(st.cx, 0, 1); st.cy = cl(st.cy, 0, 1);
-    st.tile = cl(st.tile, 0.04, 0.7);
+    st.tile = cl(st.tile, 1 / 25, 1 / 1.5);
     st.angle = ((st.angle + 180) % 360 + 360) % 360 - 180;
+    st.cw = Math.round(cl(st.cw || 0, 64, 8192)); st.ch = Math.round(cl(st.ch || 0, 64, 8192));
   }
-  for (const k in sliders) $(k).addEventListener('input', e => { st[k] = parseFloat(e.target.value); changed(); });
   document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => { st.mode = +b.dataset.v; changed(); }));
-  document.querySelectorAll('#shapeSeg button').forEach(b => b.addEventListener('click', () => { st.shape = b.dataset.v; layoutResult(); changed(); }));
-  $('resetBtn').addEventListener('click', () => { const shape = st.shape; st = Object.assign({}, DEFAULTS, { shape }); changed(); });
+  document.querySelectorAll('#shapeSeg button').forEach(b => b.addEventListener('click', () => { st.shape = b.dataset.v; clampState(); layoutResult(); changed(); }));
+  document.querySelectorAll('#resSeg button').forEach(b => b.addEventListener('click', () => { st.res = +b.dataset.v; layoutResult(); changed(); }));
+  ['cw', 'ch'].forEach(k => {
+    const el = $(k);
+    el.addEventListener('change', () => { const v = parseInt(el.value, 10); if (isFinite(v)) st[k] = v; clampState(); layoutResult(); changed(); });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') el.blur(); });
+  });
+  $('resetBtn').addEventListener('click', () => {
+    const keep = { shape: st.shape, res: st.res, cw: st.cw, ch: st.ch };
+    st = Object.assign({}, DEFAULTS, keep); changed();
+  });
   $('surpriseBtn').addEventListener('click', () => {
     const r = (a, b) => a + Math.random() * (b - a);
     st.cx = r(.2, .8); st.cy = r(.2, .8); st.size = r(.15, .7); st.angle = r(-180, 180); st.tile = r(.1, .35);
@@ -487,11 +567,21 @@
   });
 
   // ---------- Export ----------
+  // Final image size from the Shape and size choices, capped to what this device can render and encode.
+  function outputSize() {
+    let w, h;
+    if (st.shape === 'custom') { w = st.cw; h = st.ch; }
+    else {
+      const a = st.shape === 'photo' ? imgW / imgH : ASPECTS[st.shape];
+      if (a >= 1) { w = st.res; h = Math.round(st.res / a); } else { h = st.res; w = Math.round(st.res * a); }
+    }
+    const lim = Math.min(maxView[0], maxView[1], maxTex, 8192);
+    const k = Math.min(1, lim / Math.max(w, h), Math.sqrt(MAX_PIX / (w * h)));
+    return { w: Math.max(1, Math.floor(w * k)), h: Math.max(1, Math.floor(h * k)), capped: k < 1 };
+  }
+
   function renderFull() {
-    let [W, H] = SHAPES[st.shape];
-    const lim = Math.min(maxView[0], maxView[1], maxTex);
-    const k = Math.min(1, lim / Math.max(W, H));
-    W = Math.round(W * k); H = Math.round(H * k);
+    const { w: W, h: H } = outputSize();
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
@@ -566,6 +656,7 @@
   // ---------- Start ----------
   layoutResult();
   syncUI();
+  ready = true;
   requestDraw();
   window.addEventListener('resize', requestDraw);
   if (window.ResizeObserver) new ResizeObserver(requestDraw).observe($('resultWrap'));
