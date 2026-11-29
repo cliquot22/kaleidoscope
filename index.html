@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Kaleidoscope">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#121214">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<title>Kaleidoscope</title>
+<style>
+  :root{
+    --bg:#121214; --panel:#1b1b20; --line:#2d2d35; --text:#f3f3f6; --muted:#9b9ba8;
+    --accent:#c27cff; --accent-ink:#1d0b2b;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;
+    -webkit-text-size-adjust:100%}
+  body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+  .app{max-width:560px;margin:0 auto;padding:10px 14px 32px}
+  header{display:flex;align-items:center;gap:8px;padding:6px 0 12px}
+  h1{font-size:20px;margin:0;flex:1;font-weight:700;letter-spacing:-.01em}
+  .btn{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--text);
+    font:inherit;font-weight:600;padding:9px 14px;border-radius:12px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:6px;white-space:nowrap;text-decoration:none}
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  .btn[disabled]{opacity:.55}
+  .stage{display:flex;justify-content:center}
+  .result-wrap{position:relative;border-radius:16px;overflow:hidden;background:#000;
+    box-shadow:0 6px 30px rgba(0,0,0,.45)}
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .hint{color:var(--muted);font-size:12.5px;text-align:center;margin:8px 0 16px}
+  .section-title{display:flex;justify-content:space-between;align-items:baseline;margin:4px 2px 8px}
+  .section-title h2{font-size:15px;margin:0;font-weight:650}
+  .section-title span{color:var(--muted);font-size:12.5px}
+  .source-wrap{height:230px;border-radius:14px;overflow:hidden;background:#0b0b0d;border:1px solid var(--line)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 14px 10px;margin-top:16px}
+  .row{padding:10px 0;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:none}
+  .row-head{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px}
+  .row-head output{color:var(--muted);font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;-webkit-appearance:none;appearance:none;background:transparent;height:28px;margin:0}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#3a3a44}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;
+    background:#fff;margin-top:-10px;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+  input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:#3a3a44}
+  input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:#fff;border:none}
+  .seg{display:flex;background:#111115;border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+  .seg button{flex:1;appearance:none;border:none;background:transparent;color:var(--muted);font:inherit;
+    font-weight:600;padding:7px 6px;border-radius:8px;cursor:pointer}
+  .seg button[aria-pressed="true"]{background:#33333d;color:var(--text)}
+  .actions{display:flex;gap:8px;margin-top:14px}
+  .actions .btn{flex:1;justify-content:center}
+  .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
+    background:#2a2a33;color:var(--text);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;
+    transition:opacity .2s, transform .2s;pointer-events:none;max-width:90vw;text-align:center;z-index:20}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;flex-direction:column;
+    align-items:center;justify-content:center;gap:14px;padding:calc(20px + env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom));z-index:30}
+  .overlay.show{display:flex}
+  .overlay img{max-width:100%;max-height:70vh;border-radius:12px;-webkit-touch-callout:default}
+  .overlay p{margin:0;color:var(--muted);text-align:center;font-size:14px}
+  .err{padding:30px;text-align:center;color:var(--muted)}
+  .install{display:none;align-items:center;gap:10px;background:#24202b;border:1px solid #3b3048;border-radius:12px;
+    padding:10px 12px;margin-bottom:12px;font-size:13.5px}
+  .install.show{display:flex}
+  .install p{margin:0;flex:1}
+  .install button{appearance:none;border:none;background:transparent;color:var(--muted);font-size:20px;line-height:1;padding:4px 6px;cursor:pointer}
+  .overlay .row-btns{display:flex;gap:10px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Kaleidoscope</h1>
+    <label class="btn" for="file">Photo</label>
+    <input id="file" type="file" accept="image/*" hidden>
+    <button class="btn primary" id="saveBtn">Save</button>
+  </header>
+
+  <div class="install" id="install">
+    <p>Install as an app: tap <b>Share</b>, then <b>Add to Home Screen</b>.</p>
+    <button id="installClose" aria-label="Dismiss">×</button>
+  </div>
+
+  <div class="stage"><div class="result-wrap" id="resultWrap"><canvas id="out"></canvas></div></div>
+  <div class="hint">Drag the pattern to explore · pinch to change pattern scale</div>
+
+  <div class="section-title"><h2>Source sub-tile</h2><span>drag · pinch · twist</span></div>
+  <div class="source-wrap"><canvas id="src"></canvas></div>
+
+  <div class="panel">
+    <div class="row">
+      <div class="row-head"><span>Mirrors</span></div>
+      <div class="seg" id="modeSeg">
+        <button data-v="0">3 mirrors (classic)</button>
+        <button data-v="1">6-fold</button>
+      </div>
+    </div>
+    <div class="row">
+      <div class="row-head"><label for="size">Sub-tile size</label><output id="sizeV"></output></div>
+      <input type="range" id="size" min="0.04" max="1.2" step="0.005">
+    </div>
+    <div class="row">
+      <div class="row-head"><label for="cx">Position X</label><output id="cxV"></output></div>
+      <input type="range" id="cx" min="0" max="1" step="0.001">
+    </div>
+    <div class="row">
+      <div class="row-head"><label for="cy">Position Y</label><output id="cyV"></output></div>
+      <input type="range" id="cy" min="0" max="1" step="0.001">
+    </div>
+    <div class="row">
+      <div class="row-head"><label for="angle">Angle</label><output id="angleV"></output></div>
+      <input type="range" id="angle" min="-180" max="180" step="0.5">
+    </div>
+    <div class="row">
+      <div class="row-head"><label for="tile">Pattern scale</label><output id="tileV"></output></div>
+      <input type="range" id="tile" min="0.04" max="0.7" step="0.002">
+    </div>
+    <div class="row">
+      <div class="row-head"><span>Shape</span><output id="shapeV"></output></div>
+      <div class="seg" id="shapeSeg">
+        <button data-v="square">Square</button>
+        <button data-v="phone">Phone wallpaper</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="btn" id="surpriseBtn">Surprise me</button>
+    <button class="btn" id="resetBtn">Reset</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="overlay" id="overlay">
+  <img id="overlayImg" alt="Your kaleidoscope image">
+  <p id="overlayMsg">Tap <b>Share</b> and choose <b>Save Image</b>, or press and hold the image.</p>
+  <div class="row-btns">
+    <button class="btn primary" id="overlayShare">Share</button>
+    <a class="btn" id="overlayDownload" download="kaleidoscope.jpg" href="#">Download</a>
+    <button class="btn" id="overlayClose">Done</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const S3 = Math.sqrt(3);
+  const SHAPES = { square: [2400, 2400], phone: [1290, 2796] };
+  const DEFAULTS = { cx: 0.5, cy: 0.5, size: 0.45, angle: 0, tile: 0.22, mode: 0, shape: 'square' };
+  const KEY = 'kaleido-settings-v1';
+
+  let pending = false;
+  let st = Object.assign({}, DEFAULTS);
+  try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) Object.assign(st, s); } catch (e) {}
+  if (!SHAPES[st.shape]) st.shape = 'square';
+
+  const $ = id => document.getElementById(id);
+  const outCanvas = $('out'), srcCanvas = $('src');
+  const toastEl = $('toast');
+  let toastTimer;
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  }
+
+  // ---------- Install hint & offline support ----------
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let hintDismissed = false;
+  try { hintDismissed = localStorage.getItem('kaleido-install-hint') === 'off'; } catch (e) {}
+  if (isIOS && !standalone && !hintDismissed) $('install').classList.add('show');
+  $('installClose').addEventListener('click', () => {
+    $('install').classList.remove('show');
+    try { localStorage.setItem('kaleido-install-hint', 'off'); } catch (e) {}
+  });
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  // ---------- WebGL ----------
+  const gl = outCanvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: false, alpha: false });
+  if (!gl) {
+    $('resultWrap').innerHTML = '<div class="err">This browser could not start WebGL, which the kaleidoscope needs.</div>';
+    return;
+  }
+  const VS = 'attribute vec2 pos; void main(){ gl_Position = vec4(pos, 0.0, 1.0); }';
+  const FS = `
+    precision highp float;
+    uniform sampler2D uImg;
+    uniform vec2 uImgSize, uOut, uCenter;
+    uniform float uTile, uSide, uAng;
+    uniform int uMode;
+    const float S3 = 1.7320508;
+    vec2 fold(vec2 p){
+      float a = floor(p.x / 1.5);
+      p -= a * vec2(1.5, S3 * 0.5);
+      float b = floor(p.y / S3);
+      p -= b * vec2(0.0, S3);
+      vec2 n1 = vec2(S3 * 0.5, -0.5);
+      vec2 n2 = vec2(-S3 * 0.5, -0.5);
+      for (int i = 0; i < 12; i++) {
+        if (p.y < 0.0) p.y = -p.y;
+        float d1 = dot(n1, p); if (d1 < 0.0) p -= 2.0 * d1 * n1;
+        float d2 = dot(n2, p - vec2(1.0, 0.0)); if (d2 < 0.0) p -= 2.0 * d2 * n2;
+      }
+      if (uMode == 1) {
+        vec2 n = vec2(-0.5, S3 * 0.5);
+        for (int i = 0; i < 4; i++) {
+          if (p.x > 0.5) p.x = 1.0 - p.x;
+          float d = dot(n, p); if (d > 0.0) p -= 2.0 * d * n;
+        }
+      }
+      return p;
+    }
+    vec3 sampleAt(vec2 frag){
+      vec2 p = vec2(frag.x - uOut.x * 0.5, uOut.y * 0.5 - frag.y) / uTile;
+      p = fold(p);
+      vec2 g = p - vec2(0.5, S3 / 6.0);
+      float c = cos(uAng), s = sin(uAng);
+      vec2 src = uCenter + uSide * vec2(g.x * c - g.y * s, g.x * s + g.y * c);
+      vec2 uv = src / uImgSize;
+      uv = 1.0 - abs(1.0 - mod(uv, 2.0));
+      return texture2D(uImg, uv).rgb;
+    }
+    void main(){
+      vec2 f = gl_FragCoord.xy;
+      vec3 col = sampleAt(f + vec2(-0.25, -0.25)) + sampleAt(f + vec2(0.25, -0.25))
+               + sampleAt(f + vec2(-0.25, 0.25)) + sampleAt(f + vec2(0.25, 0.25));
+      gl_FragColor = vec4(col * 0.25, 1.0);
+    }`;
+  function compile(type, src) {
+    const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    return sh;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const posLoc = gl.getAttribLocation(prog, 'pos');
+  gl.enableVertexAttribArray(posLoc);
+  gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+  const U = {};
+  ['uImg', 'uImgSize', 'uOut', 'uCenter', 'uTile', 'uSide', 'uAng', 'uMode'].forEach(n => U[n] = gl.getUniformLocation(prog, n));
+
+  const imgTex = gl.createTexture();
+  function texParams() {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+  const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
+  const maxView = gl.getParameter(gl.MAX_VIEWPORT_DIMS) || [4096, 4096];
+
+  // ---------- Source image ----------
+  const imgCanvas = document.createElement('canvas');
+  let imgW = 1, imgH = 1;
+
+  function setImage(source, w, h) {
+    const maxDim = Math.min(3072, maxTex);
+    const k = Math.min(1, maxDim / Math.max(w, h));
+    imgW = Math.max(1, Math.round(w * k)); imgH = Math.max(1, Math.round(h * k));
+    imgCanvas.width = imgW; imgCanvas.height = imgH;
+    const c = imgCanvas.getContext('2d');
+    c.imageSmoothingQuality = 'high';
+    c.drawImage(source, 0, 0, imgW, imgH);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, imgTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imgCanvas);
+    texParams();
+    requestDraw();
+  }
+
+  function demoImage() {
+    const c = document.createElement('canvas'); c.width = c.height = 1200;
+    const x = c.getContext('2d');
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const g = x.createLinearGradient(0, 0, 1200, 1200);
+    g.addColorStop(0, '#3b0a45'); g.addColorStop(.5, '#c2185b'); g.addColorStop(1, '#f9a825');
+    x.fillStyle = g; x.fillRect(0, 0, 1200, 1200);
+    for (let i = 0; i < 140; i++) {
+      const r = 15 + rnd() * 90, px = rnd() * 1200, py = rnd() * 1200, h = Math.floor(rnd() * 360);
+      const rg = x.createRadialGradient(px - r * .3, py - r * .3, r * .1, px, py, r);
+      rg.addColorStop(0, `hsla(${h},90%,75%,.95)`); rg.addColorStop(1, `hsla(${(h + 30) % 360},80%,35%,.85)`);
+      x.fillStyle = rg; x.beginPath(); x.arc(px, py, r, 0, Math.PI * 2); x.fill();
+    }
+    x.strokeStyle = 'rgba(30,15,10,.8)'; x.lineWidth = 14;
+    x.beginPath(); x.moveTo(-50, 1100); x.quadraticCurveTo(600, 700, 1250, 80); x.stroke();
+    return c;
+  }
+  setImage(demoImage(), 1200, 1200);
+
+  $('file').addEventListener('change', e => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    const url = URL.createObjectURL(f);
+    const im = new Image();
+    im.onload = () => { setImage(im, im.naturalWidth, im.naturalHeight); URL.revokeObjectURL(url); toast('Photo loaded'); };
+    im.onerror = () => { URL.revokeObjectURL(url); toast('Could not open that photo'); };
+    im.src = url;
+    e.target.value = '';
+  });
+
+  // ---------- Drawing ----------
+  const sidePx = () => st.size * Math.min(imgW, imgH);
+
+  function drawGL(W, H) {
+    gl.useProgram(prog);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, imgTex);
+    gl.uniform1i(U.uImg, 0);
+    gl.uniform2f(U.uImgSize, imgW, imgH);
+    gl.uniform2f(U.uOut, W, H);
+    gl.uniform2f(U.uCenter, st.cx * imgW, st.cy * imgH);
+    gl.uniform1f(U.uTile, st.tile * W);
+    gl.uniform1f(U.uSide, sidePx());
+    gl.uniform1f(U.uAng, st.angle * Math.PI / 180);
+    gl.uniform1i(U.uMode, st.mode | 0);
+    gl.viewport(0, 0, W, H);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  function layoutResult() {
+    const [w, h] = SHAPES[st.shape];
+    const wrap = $('resultWrap');
+    const aspect = w / h;
+    wrap.style.aspectRatio = `${w} / ${h}`;
+    wrap.style.width = `min(100%, calc(58vh * ${aspect}))`;
+  }
+
+  function fitCanvas(c) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(c.clientWidth * dpr)), h = Math.max(1, Math.round(c.clientHeight * dpr));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    return dpr;
+  }
+
+  function triPoints(pts) {
+    const a = st.angle * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), side = sidePx();
+    const cx = st.cx * imgW, cy = st.cy * imgH;
+    return pts.map(([x, y]) => {
+      const gx = x - 0.5, gy = y - S3 / 6;
+      return [cx + side * (gx * c - gy * s), cy + side * (gx * s + gy * c)];
+    });
+  }
+
+  function srcFit() {
+    const cw = srcCanvas.clientWidth, ch = srcCanvas.clientHeight;
+    const k = Math.min(cw / imgW, ch / imgH);
+    return { k, ox: (cw - imgW * k) / 2, oy: (ch - imgH * k) / 2 };
+  }
+
+  function drawSource() {
+    const dpr = fitCanvas(srcCanvas);
+    const ctx = srcCanvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cw = srcCanvas.clientWidth, ch = srcCanvas.clientHeight;
+    ctx.fillStyle = '#0b0b0d'; ctx.fillRect(0, 0, cw, ch);
+    const { k, ox, oy } = srcFit();
+    ctx.drawImage(imgCanvas, ox, oy, imgW * k, imgH * k);
+    const toC = ([x, y]) => [ox + x * k, oy + y * k];
+    const tri = triPoints([[0, 0], [1, 0], [0.5, S3 / 2]]).map(toC);
+
+    ctx.fillStyle = 'rgba(0,0,0,.55)';
+    ctx.beginPath(); ctx.rect(0, 0, cw, ch);
+    ctx.moveTo(tri[0][0], tri[0][1]); ctx.lineTo(tri[1][0], tri[1][1]); ctx.lineTo(tri[2][0], tri[2][1]); ctx.closePath();
+    ctx.fill('evenodd');
+
+    if (st.mode === 1) {
+      const sub = triPoints([[0, 0], [0.5, 0], [0.5, S3 / 6]]).map(toC);
+      ctx.fillStyle = 'rgba(0,0,0,.35)';
+      ctx.beginPath();
+      ctx.moveTo(tri[0][0], tri[0][1]); ctx.lineTo(tri[1][0], tri[1][1]); ctx.lineTo(tri[2][0], tri[2][1]); ctx.closePath();
+      ctx.moveTo(sub[0][0], sub[0][1]); ctx.lineTo(sub[1][0], sub[1][1]); ctx.lineTo(sub[2][0], sub[2][1]); ctx.closePath();
+      ctx.fill('evenodd');
+      ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(sub[0][0], sub[0][1]); ctx.lineTo(sub[1][0], sub[1][1]); ctx.lineTo(sub[2][0], sub[2][1]); ctx.closePath(); ctx.stroke();
+    }
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(tri[0][0], tri[0][1]); ctx.lineTo(tri[1][0], tri[1][1]); ctx.lineTo(tri[2][0], tri[2][1]); ctx.closePath(); ctx.stroke();
+    ctx.fillStyle = '#c27cff';
+    ctx.beginPath(); ctx.arc(tri[0][0], tri[0][1], 4, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function requestDraw() {
+    if (pending) return; pending = true;
+    requestAnimationFrame(() => {
+      pending = false;
+      fitCanvas(outCanvas);
+      drawGL(outCanvas.width, outCanvas.height);
+      drawSource();
+    });
+  }
+
+  // ---------- Controls ----------
+  const sliders = {
+    size: v => `${Math.round(v * 100)}%`,
+    cx: v => `${Math.round(v * 100)}%`,
+    cy: v => `${Math.round(v * 100)}%`,
+    angle: v => `${Math.round(v)}°`,
+    tile: v => `${(1 / v).toFixed(1)} tiles across`,
+  };
+  function syncUI() {
+    for (const k in sliders) { $(k).value = st[k]; $(k + 'V').textContent = sliders[k](st[k]); }
+    document.querySelectorAll('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === st.mode)));
+    document.querySelectorAll('#shapeSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === st.shape)));
+    const [w, h] = SHAPES[st.shape]; $('shapeV').textContent = `${w}×${h}`;
+  }
+  let saveTimer;
+  function persist() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }, 300);
+  }
+  function changed() { clampState(); syncUI(); requestDraw(); persist(); }
+  function clampState() {
+    const cl = (v, a, b) => Math.min(b, Math.max(a, v));
+    st.size = cl(st.size, 0.04, 1.2); st.cx = cl(st.cx, 0, 1); st.cy = cl(st.cy, 0, 1);
+    st.tile = cl(st.tile, 0.04, 0.7);
+    st.angle = ((st.angle + 180) % 360 + 360) % 360 - 180;
+  }
+  for (const k in sliders) $(k).addEventListener('input', e => { st[k] = parseFloat(e.target.value); changed(); });
+  document.querySelectorAll('#modeSeg button').forEach(b => b.addEventListener('click', () => { st.mode = +b.dataset.v; changed(); }));
+  document.querySelectorAll('#shapeSeg button').forEach(b => b.addEventListener('click', () => { st.shape = b.dataset.v; layoutResult(); changed(); }));
+  $('resetBtn').addEventListener('click', () => { const shape = st.shape; st = Object.assign({}, DEFAULTS, { shape }); changed(); });
+  $('surpriseBtn').addEventListener('click', () => {
+    const r = (a, b) => a + Math.random() * (b - a);
+    st.cx = r(.2, .8); st.cy = r(.2, .8); st.size = r(.15, .7); st.angle = r(-180, 180); st.tile = r(.1, .35);
+    changed();
+  });
+
+  // ---------- Gestures ----------
+  function gestures(el, onChange) {
+    const pts = new Map(); let last = null;
+    const snap = () => {
+      const a = [...pts.values()];
+      if (!a.length) return null;
+      if (a.length === 1) return { n: 1, mx: a[0].x, my: a[0].y };
+      const [p, q] = a;
+      return { n: 2, mx: (p.x + q.x) / 2, my: (p.y + q.y) / 2, d: Math.hypot(q.x - p.x, q.y - p.y) || 1, a: Math.atan2(q.y - p.y, q.x - p.x) };
+    };
+    el.addEventListener('pointerdown', e => { try { el.setPointerCapture(e.pointerId); } catch (_) {} pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); last = snap(); });
+    el.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const now = snap();
+      if (last && now && now.n === last.n) {
+        let rot = 0, scale = 1;
+        if (now.n === 2) {
+          scale = now.d / last.d;
+          rot = now.a - last.a;
+          if (rot > Math.PI) rot -= 2 * Math.PI; else if (rot < -Math.PI) rot += 2 * Math.PI;
+        }
+        onChange({ dx: now.mx - last.mx, dy: now.my - last.my, scale, rot });
+      }
+      last = now;
+    });
+    const up = e => { pts.delete(e.pointerId); last = snap(); };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', e => { e.preventDefault(); onChange({ dx: 0, dy: 0, scale: Math.exp(-e.deltaY * 0.002), rot: 0 }); }, { passive: false });
+  }
+
+  gestures(srcCanvas, ({ dx, dy, scale, rot }) => {
+    const { k } = srcFit();
+    st.cx += dx / k / imgW; st.cy += dy / k / imgH;
+    st.size *= scale; st.angle += rot * 180 / Math.PI;
+    changed();
+  });
+  gestures(outCanvas, ({ dx, dy, scale }) => {
+    const tileCss = st.tile * outCanvas.clientWidth;
+    const f = sidePx() / tileCss * 0.6;
+    st.cx -= dx * f / imgW; st.cy -= dy * f / imgH;
+    st.tile *= scale;
+    changed();
+  });
+
+  // ---------- Export ----------
+  function renderFull() {
+    let [W, H] = SHAPES[st.shape];
+    const lim = Math.min(maxView[0], maxView[1], maxTex);
+    const k = Math.min(1, lim / Math.max(W, H));
+    W = Math.round(W * k); H = Math.round(H * k);
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    texParams();
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('framebuffer');
+    drawGL(W, H);
+    const px = new Uint8Array(W * H * 4);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb); gl.deleteTexture(tex);
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    const id = ctx.createImageData(W, H);
+    const row = W * 4;
+    for (let y = 0; y < H; y++) id.data.set(px.subarray((H - 1 - y) * row, (H - y) * row), y * row);
+    ctx.putImageData(id, 0, 0);
+    requestDraw();
+    return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('encode')), 'image/jpeg', 0.93));
+  }
+
+  let lastFile = null;
+  const canShareFile = f => { try { return !!(navigator.canShare && navigator.canShare({ files: [f] })); } catch (e) { return false; } };
+
+  // Opens the iOS share sheet ("Save Image" puts it in Photos). Returns true if handled.
+  async function shareFile(f) {
+    if (!canShareFile(f)) return false;
+    try { await navigator.share({ files: [f] }); return true; }
+    catch (err) { return err && err.name === 'AbortError'; } // canceled counts as handled
+  }
+
+  function showOverlay(f) {
+    const url = URL.createObjectURL(f);
+    const img = $('overlayImg');
+    if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+    img.src = url; img.dataset.url = url;
+    const share = canShareFile(f);
+    $('overlayShare').style.display = share ? '' : 'none';
+    const dl = $('overlayDownload');
+    dl.href = url; dl.download = f.name;
+    // On iPhone, Share is the better path; Download is for computers.
+    dl.style.display = (isIOS && share) ? 'none' : '';
+    $('overlayMsg').textContent = isIOS
+      ? 'Tap Share and choose Save Image, or press and hold the image.'
+      : 'Click Download to save the image.';
+    $('overlay').classList.add('show');
+  }
+  $('overlayClose').addEventListener('click', () => $('overlay').classList.remove('show'));
+  $('overlayShare').addEventListener('click', async () => {
+    if (lastFile && await shareFile(lastFile)) $('overlay').classList.remove('show');
+  });
+
+  $('saveBtn').addEventListener('click', async () => {
+    const btn = $('saveBtn');
+    btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      const blob = await renderFull();
+      const name = `kaleidoscope-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`;
+      lastFile = new File([blob], name, { type: 'image/jpeg' });
+      // iPhone: go straight to the share sheet. It needs a fresh tap, so if rendering took
+      // too long the overlay's Share button supplies one. Computers: show the Download overlay.
+      if (!(isIOS && await shareFile(lastFile))) showOverlay(lastFile);
+    } catch (e) {
+      toast('Could not render the image');
+    } finally {
+      btn.disabled = false; btn.textContent = 'Save';
+    }
+  });
+
+  // ---------- Start ----------
+  layoutResult();
+  syncUI();
+  requestDraw();
+  window.addEventListener('resize', requestDraw);
+  if (window.ResizeObserver) new ResizeObserver(requestDraw).observe($('resultWrap'));
+})();
+</script>
+</body>
+</html>
