@@ -155,7 +155,7 @@
 <div class="toast" id="toast"></div>
 <div class="overlay" id="overlay">
   <img id="overlayImg" alt="Your kaleidoscope image">
-  <p id="overlayMsg">Tap <b>Share</b> and choose <b>Save Image</b>, or press and hold the image.</p>
+  <p id="overlayMsg"></p>
   <div class="row-btns">
     <button class="btn primary" id="overlayShare">Share</button>
     <a class="btn" id="overlayDownload" download="kaleidoscope.jpg" href="#">Download</a>
@@ -615,19 +615,23 @@
     catch (err) { return err && err.name === 'AbortError'; } // canceled counts as handled
   }
 
-  function showOverlay(f) {
+  // iOS saves a long-pressed image more reliably from a data: URL than a blob: URL,
+  // especially in Home Screen apps, so the preview uses one there.
+  const toDataURL = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+
+  async function showOverlay(f) {
     const url = URL.createObjectURL(f);
     const img = $('overlayImg');
     if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
-    img.src = url; img.dataset.url = url;
+    img.dataset.url = url;
+    img.src = isIOS ? await toDataURL(f) : url;
     const share = canShareFile(f);
     $('overlayShare').style.display = share ? '' : 'none';
     const dl = $('overlayDownload');
     dl.href = url; dl.download = f.name;
-    // On iPhone, Share is the better path; Download is for computers.
-    dl.style.display = (isIOS && share) ? 'none' : '';
+    dl.style.display = isIOS ? 'none' : '';
     $('overlayMsg').textContent = isIOS
-      ? 'Tap Share and choose Save Image, or press and hold the image.'
+      ? 'Press and hold the image, then tap Save to Photos. Or tap Share, then Save to Files.'
       : 'Click Download to save the image.';
     $('overlay').classList.add('show');
   }
@@ -643,9 +647,9 @@
       const blob = await renderFull();
       const name = `kaleidoscope-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.jpg`;
       lastFile = new File([blob], name, { type: 'image/jpeg' });
-      // iPhone: go straight to the share sheet. It needs a fresh tap, so if rendering took
-      // too long the overlay's Share button supplies one. Computers: show the Download overlay.
-      if (!(isIOS && await shareFile(lastFile))) showOverlay(lastFile);
+      // Always show the finished image first. On iPhone the share sheet's "Save Image" is
+      // unreliable for web apps, so press-and-hold "Save to Photos" is the main path.
+      await showOverlay(lastFile);
     } catch (e) {
       toast('Could not render the image');
     } finally {
